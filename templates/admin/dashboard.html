@@ -1,0 +1,98 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-info">
+            <div class="label">Total Products</div>
+            <div class="value">{{ total_products }}</div>
+        </div>
+        <div class="stat-icon blue">📦</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-info">
+            <div class="label">Total Orders</div>
+            <div class="value">{{ total_orders }}</div>
+        </div>
+        <div class="stat-icon orange">🛍️</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-info">
+            <div class="label">Revenue (₹)</div>
+            <div class="value">{{ "%.0f"|format(total_revenue) }}</div>
+        </div>
+        <div class="stat-icon green">💰</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-info">
+            <div class="label">Total Users</div>
+            <div class="value">{{ total_users }}</div>
+        </div>
+        <div class="stat-icon purple">👥</div>
+    </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:2rem;" class="dashboard-grid">
+    <!-- Quick Actions -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">⚡ Quick Actions</span>
+        </div>
+        <div class="card-body" style="display:flex;flex-direction:column;gap:0.75rem;">
+            <a href="/admin/add-item" class="btn btn-primary">➕ Add New Product</a>
+            <a href="/admin/item-list" class="btn btn-outline">📋 View All Products</a>
+            <a href="/admin/orders" class="btn btn-outline">🛍️ Manage Orders</a>
+            <a href="/admin/profile" class="btn btn-outline">👤 Edit Profile</a>
+        </div>
+    </div>
+
+    <!-- Recent Orders -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">🕐 Recent Orders</span>
+            <a href="/admin/orders" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="card-body" style="padding:0;">
+            {% if recent_orders %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Order #</th>
+                        <th>Customer</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in recent_orders %}
+                    <tr>
+                        <td><a href="/admin/order/{{ order.order_id }}" style="font-weight:600;">#{{ order.order_id }}</a></td>
+                        <td>{{ order.user_name }}</td>
+                        <td>₹{{ order.amount }}</td>
+                        <td>
+                            <span class="badge {% if order.payment_status == 'paid' %}badge-success{% else %}badge-warning{% endif %}">
+                                {{ order.payment_status.title() }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty-state" style="padding:2rem;">
+                <div class="icon">📭</div>
+                <p>No orders yet.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+@media (max-width: 768px) {
+    .dashboard-grid { grid-template-columns: 1fr !important; }
+}
+</style>
+{% endblock %}

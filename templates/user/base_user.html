@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SmartCart{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>">
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+    <div class="container">
+        <div class="navbar-inner">
+            <a href="/user-dashboard" class="navbar-brand">🛒 Smart<span>Cart</span></a>
+
+            <form method="GET" action="/user/products" class="navbar-search">
+                <input type="text" name="search" placeholder="Search products..." class="search-input" value="{{ request.args.get('search', '') }}">
+                <button type="submit">🔍</button>
+            </form>
+
+            <button class="navbar-toggle" id="navToggle" aria-label="Toggle navigation">
+                <span></span><span></span><span></span>
+            </button>
+
+            <div class="navbar-links" id="navLinks">
+                {% if session.get('user_id') %}
+                    <a href="/user-dashboard" class="nav-link">🏠 Home</a>
+                    <a href="/user/products" class="nav-link">🛍️ Shop</a>
+                    <a href="/user/my-orders" class="nav-link">📦 Orders</a>
+                    <a href="/user/profile" class="nav-link">👤 {{ session.user_name.split()[0] }}</a>
+                    <a href="/user/cart" class="nav-link cart-link">
+                        🛒 Cart
+                        {% if cart_count is defined and cart_count > 0 %}
+                            <span class="cart-badge">{{ cart_count }}</span>
+                        {% endif %}
+                    </a>
+                    <a href="/user-logout" class="nav-link" style="color:rgba(239,68,68,0.8) !important;">🚪</a>
+                {% else %}
+                    <a href="/user-login" class="nav-link">Login</a>
+                    <a href="/user-register" class="nav-link cart-link">Register</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- FLASH MESSAGES -->
+<div class="container" style="margin-top:1rem;">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }} fade-in">
+            {% if category == 'success' %}✅{% elif category == 'danger' %}❌{% else %}ℹ️{% endif %}
+            {{ message }}
+        </div>
+      {% endfor %}
+    {% endwith %}
+</div>
+
+<main class="main-content">
+    {% block content %}{% endblock %}
+</main>
+
+<!-- FOOTER -->
+<footer class="footer">
+    <div class="container">
+        <div class="footer-inner">
+            <div class="footer-brand">🛒 Smart<span>Cart</span></div>
+            <div class="footer-text"> © 2026 SmartCart. Designed & Built by Varshith Soma. All Rights Reserved.</div>
+            <div class="footer-links">
+                <a href="/user/products">Shop</a>
+                <a href="/user/my-orders">Orders</a>
+            </div>
+        </div>
+    </div>
+</footer>
+
+<script>
+// Navbar toggle
+const navToggle = document.getElementById('navToggle');
+const navLinks = document.getElementById('navLinks');
+if (navToggle) {
+    navToggle.addEventListener('click', () => navLinks.classList.toggle('open'));
+}
+</script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

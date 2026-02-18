@@ -1,0 +1,69 @@
+{% extends "user/base_user.html" %}
+{% block title %}Order Confirmed | SmartCart{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="order-success-wrapper">
+        <div class="card">
+            <div class="card-body" style="text-align:center;padding:3rem 2rem;">
+                <div class="success-icon-wrap">🎉</div>
+                <h1 style="font-size:1.75rem;font-weight:800;color:var(--gray-900);margin-bottom:0.5rem;">Order Confirmed!</h1>
+                <p style="color:var(--gray-500);font-size:1rem;">Thank you for shopping with SmartCart. Your order has been placed successfully.</p>
+
+                <div style="background:var(--gray-100);border-radius:var(--radius-lg);padding:1.5rem;margin:1.5rem 0;text-align:left;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+                        <div>
+                            <div style="font-size:0.75rem;text-transform:uppercase;font-weight:700;color:var(--gray-500);letter-spacing:0.5px;">Order Number</div>
+                            <div style="font-size:1.1rem;font-weight:700;color:var(--gray-900);">#{{ order.order_id }}</div>
+                        </div>
+                        <div>
+                            <div style="font-size:0.75rem;text-transform:uppercase;font-weight:700;color:var(--gray-500);letter-spacing:0.5px;">Amount Paid</div>
+                            <div style="font-size:1.1rem;font-weight:700;color:var(--secondary);">₹{{ order.amount }}</div>
+                        </div>
+                        <div>
+                            <div style="font-size:0.75rem;text-transform:uppercase;font-weight:700;color:var(--gray-500);letter-spacing:0.5px;">Payment ID</div>
+                            <div style="font-size:0.8rem;font-weight:600;color:var(--gray-700);word-break:break-all;">{{ order.razorpay_payment_id }}</div>
+                        </div>
+                        <div>
+                            <div style="font-size:0.75rem;text-transform:uppercase;font-weight:700;color:var(--gray-500);letter-spacing:0.5px;">Order Date</div>
+                            <div style="font-size:0.9rem;font-weight:600;color:var(--gray-700);">{{ order.created_at.strftime('%d %b %Y') if order.created_at else 'Today' }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Order Items -->
+                <div style="text-align:left;margin-bottom:1.5rem;">
+                    <h3 style="font-size:1rem;font-weight:700;margin-bottom:0.75rem;">Order Summary</h3>
+                    <div class="table-wrapper">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Qty</th>
+                                    <th>Price</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in items %}
+                                <tr>
+                                    <td style="font-weight:600;">{{ item.product_name }}</td>
+                                    <td>{{ item.quantity }}</td>
+                                    <td style="font-weight:700;">₹{{ item.price }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div style="display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;">
+                    <a href="/user/products" class="btn btn-primary">🛍️ Continue Shopping</a>
+                    <a href="/user/my-orders" class="btn btn-outline">📦 My Orders</a>
+                    <a href="/user/download-invoice/{{ order.order_id }}" class="btn btn-success">📄 Download Invoice</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

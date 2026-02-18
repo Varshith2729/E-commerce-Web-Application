@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Admin Panel{% endblock %} | SmartCart</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>">
+</head>
+<body>
+<div class="admin-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-icon">🛒</span>
+            Smart<span>Cart</span>
+        </div>
+
+        {% if session.get('admin_id') %}
+        <div class="sidebar-admin-info">
+            {% if session.get('admin_profile_image') %}
+                <img src="/static/uploads/admin_profiles/{{ session.admin_profile_image }}" class="admin-avatar" alt="Admin">
+            {% else %}
+                <div class="admin-avatar-placeholder">{{ session.admin_name[0].upper() if session.admin_name else 'A' }}</div>
+            {% endif %}
+            <div class="admin-info-text">
+                <div class="name">{{ session.admin_name }}</div>
+                <div class="role">Administrator</div>
+            </div>
+        </div>
+        {% endif %}
+
+        <nav class="sidebar-nav">
+            <div class="sidebar-section-label">Main</div>
+            <a href="/admin-dashboard" class="sidebar-link">
+                <span class="icon">📊</span> Dashboard
+            </a>
+
+            <div class="sidebar-section-label">Products</div>
+            <a href="/admin/add-item" class="sidebar-link">
+                <span class="icon">➕</span> Add Product
+            </a>
+            <a href="/admin/item-list" class="sidebar-link">
+                <span class="icon">📦</span> All Products
+            </a>
+
+            <div class="sidebar-section-label">Orders</div>
+            <a href="/admin/orders" class="sidebar-link">
+                <span class="icon">🛍️</span> Manage Orders
+            </a>
+
+            <div class="sidebar-section-label">Account</div>
+            <a href="/admin/profile" class="sidebar-link">
+                <span class="icon">👤</span> My Profile
+            </a>
+            <a href="/admin-logout" class="sidebar-link danger">
+                <span class="icon">🚪</span> Logout
+            </a>
+        </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="admin-content">
+        <div class="admin-topbar">
+            <div style="display:flex;align-items:center;gap:1rem;">
+                <button class="sidebar-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')" style="display:none;background:none;border:none;cursor:pointer;font-size:1.25rem;">☰</button>
+                <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.75rem;">
+                <a href="/user-dashboard" class="btn btn-outline btn-sm">🛒 View Store</a>
+                <a href="/admin-logout" class="btn btn-danger btn-sm">Logout</a>
+            </div>
+        </div>
+
+        <div class="admin-main">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category }} fade-in">
+                    {% if category == 'success' %}✅{% elif category == 'danger' %}❌{% else %}ℹ️{% endif %}
+                    {{ message }}
+                </div>
+              {% endfor %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+</div>
+
+<style>
+@media (max-width: 768px) {
+    .sidebar-toggle { display: block !important; }
+}
+</style>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

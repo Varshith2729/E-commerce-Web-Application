@@ -1,0 +1,92 @@
+{% extends "user/base_user.html" %}
+{% block title %}Home | SmartCart{% endblock %}
+
+{% block content %}
+<!-- Hero Banner -->
+<div class="hero-banner">
+    <div class="container">
+        <h1>🛒 Welcome back, {{ user_name.split()[0] }}!</h1>
+        <p>Discover amazing deals on thousands of products. Shop from the comfort of your home.</p>
+        <div class="hero-actions">
+            <a href="/user/products" class="btn btn-secondary btn-lg">🛍️ Shop Now</a>
+            <a href="/user/my-orders" class="btn btn-outline btn-lg" style="border-color:rgba(255,255,255,0.4);color:white !important;">📦 My Orders</a>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <!-- Category Pills -->
+    {% if categories %}
+    <div style="margin:2rem 0 1rem;">
+        <h2 style="font-size:1.25rem;font-weight:700;margin-bottom:1rem;">🏷️ Browse by Category</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;">
+            <a href="/user/products" class="btn btn-outline">All Products</a>
+            {% for cat in categories %}
+            <a href="/user/products?category={{ cat.category }}" class="btn btn-outline">{{ cat.category }}</a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Featured Products -->
+    <div style="margin:2rem 0;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;">
+            <h2 style="font-size:1.25rem;font-weight:700;">⭐ Featured Products</h2>
+            <a href="/user/products" class="btn btn-outline btn-sm">View All →</a>
+        </div>
+
+        {% if featured_products %}
+        <div class="products-grid">
+            {% for product in featured_products %}
+            <div class="product-card">
+                <img src="/static/uploads/product_images/{{ product.image }}" class="product-card-img" alt="{{ product.name }}">
+                <div class="product-card-body">
+                    <div class="product-card-category">{{ product.category }}</div>
+                    <div class="product-card-name">{{ product.name }}</div>
+                    <div class="product-card-desc">{{ product.description }}</div>
+                    <div class="product-card-price">₹{{ product.price }}</div>
+                </div>
+                <div class="product-card-footer">
+                    <a href="/user/product/{{ product.product_id }}" class="btn btn-outline btn-sm" style="flex:1;justify-content:center;">View</a>
+                    <a href="/user/add-to-cart/{{ product.product_id }}" class="btn btn-primary btn-sm" style="flex:1;justify-content:center;">🛒 Add</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="icon">📦</div>
+            <h3>No products yet</h3>
+            <p>Check back soon for amazing products!</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Why Shop With Us -->
+    <div style="margin:3rem 0;background:var(--white);border-radius:var(--radius-xl);padding:2rem;box-shadow:var(--shadow-sm);">
+        <h2 style="font-size:1.25rem;font-weight:700;text-align:center;margin-bottom:2rem;">Why Shop With SmartCart?</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.5rem;text-align:center;">
+            <div>
+                <div style="font-size:2.5rem;margin-bottom:0.5rem;">🚚</div>
+                <div style="font-weight:700;margin-bottom:0.25rem;">Fast Delivery</div>
+                <div style="font-size:0.85rem;color:var(--gray-500);">Get your products delivered quickly</div>
+            </div>
+            <div>
+                <div style="font-size:2.5rem;margin-bottom:0.5rem;">🔒</div>
+                <div style="font-weight:700;margin-bottom:0.25rem;">Secure Payments</div>
+                <div style="font-size:0.85rem;color:var(--gray-500);">Razorpay secured checkout</div>
+            </div>
+            <div>
+                <div style="font-size:2.5rem;margin-bottom:0.5rem;">✅</div>
+                <div style="font-weight:700;margin-bottom:0.25rem;">Quality Assured</div>
+                <div style="font-size:0.85rem;color:var(--gray-500);">100% genuine products</div>
+            </div>
+            <div>
+                <div style="font-size:2.5rem;margin-bottom:0.5rem;">📄</div>
+                <div style="font-weight:700;margin-bottom:0.25rem;">PDF Invoices</div>
+                <div style="font-size:0.85rem;color:var(--gray-500);">Download invoice for every order</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

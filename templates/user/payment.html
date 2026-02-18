@@ -1,0 +1,186 @@
+{% extends "user/base_user.html" %}
+{% block title %}Checkout | SmartCart{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="breadcrumb">
+        <a href="/user-dashboard">Home</a>
+        <span class="sep">›</span>
+        <a href="/user/cart">Cart</a>
+        <span class="sep">›</span>
+        <span class="current">Checkout</span>
+    </div>
+
+    <h1 style="font-size:1.5rem;font-weight:800;margin-bottom:1.5rem;">🔒 Secure Checkout</h1>
+
+    <div class="payment-wrapper">
+        <!-- Delivery Details -->
+        <div>
+            <div class="card" style="margin-bottom:1.5rem;">
+                <div class="card-header">
+                    <span class="card-title">📍 Delivery Address</span>
+                </div>
+                <div class="card-body">
+                    <div id="address-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Full Name <span class="required">*</span></label>
+                                <input type="text" id="delivery_name" class="form-control" placeholder="John Doe" value="{{ user.name if user else '' }}" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Mobile Number <span class="required">*</span></label>
+                                <input type="tel" id="delivery_phone" class="form-control" placeholder="+91 9876543210" value="{{ user.phone if user else '' }}" required>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Full Address <span class="required">*</span></label>
+                            <textarea id="delivery_address" class="form-control" placeholder="House No, Street, Locality..." rows="2" required></textarea>
+                        </div>
+                        <div class="form-row-3">
+                            <div class="form-group">
+                                <label class="form-label">City <span class="required">*</span></label>
+                                <input type="text" id="delivery_city" class="form-control" placeholder="Mumbai" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">State <span class="required">*</span></label>
+                                <input type="text" id="delivery_state" class="form-control" placeholder="Maharashtra" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Pincode <span class="required">*</span></label>
+                                <input type="text" id="delivery_pincode" class="form-control" placeholder="400001" maxlength="6" required>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">💳 Payment</span>
+                </div>
+                <div class="card-body">
+                    <p style="font-size:0.9rem;color:var(--gray-500);margin-bottom:1.25rem;">Your payment is secured by Razorpay. Supports UPI, Cards, Net Banking & Wallets.</p>
+
+                    <div style="display:flex;gap:0.75rem;align-items:center;margin-bottom:1.25rem;flex-wrap:wrap;">
+                        <span style="font-size:0.8rem;color:var(--gray-500);">We accept:</span>
+                        <span class="badge badge-gray">💳 Cards</span>
+                        <span class="badge badge-gray">🏦 Net Banking</span>
+                        <span class="badge badge-gray">📱 UPI</span>
+                        <span class="badge badge-gray">👛 Wallets</span>
+                    </div>
+
+                    <button id="rzp-button" class="btn btn-secondary btn-full btn-lg">
+                        🔒 Pay ₹{{ amount }}
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Order Summary -->
+        <div class="order-summary" style="position:sticky;top:80px;">
+            <h3>Order Summary</h3>
+            <div class="summary-row">
+                <span>Subtotal</span>
+                <span>₹{{ amount }}</span>
+            </div>
+            <div class="summary-row">
+                <span>Shipping</span>
+                <span style="color:var(--success);font-weight:600;">FREE</span>
+            </div>
+            <div class="summary-row total">
+                <span>Total Payable</span>
+                <span class="amount">₹{{ amount }}</span>
+            </div>
+
+            <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--gray-100);">
+                <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.82rem;color:var(--gray-500);margin-bottom:0.5rem;">🔒 Secured by Razorpay</div>
+                <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.82rem;color:var(--gray-500);margin-bottom:0.5rem;">🛡️ Buyer Protection</div>
+                <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.82rem;color:var(--gray-500);">📄 Invoice sent after payment</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Hidden form for payment verification -->
+<form id="payment-form" method="POST" action="/verify-payment" style="display:none;">
+    <input type="hidden" id="razorpay_payment_id" name="razorpay_payment_id">
+    <input type="hidden" id="razorpay_order_id" name="razorpay_order_id">
+    <input type="hidden" id="razorpay_signature" name="razorpay_signature">
+    <input type="hidden" id="form_delivery_name" name="delivery_name">
+    <input type="hidden" id="form_delivery_phone" name="delivery_phone">
+    <input type="hidden" id="form_delivery_address" name="delivery_address">
+    <input type="hidden" id="form_delivery_city" name="delivery_city">
+    <input type="hidden" id="form_delivery_state" name="delivery_state">
+    <input type="hidden" id="form_delivery_pincode" name="delivery_pincode">
+</form>
+
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+var options = {
+    "key": "{{ key_id }}",
+    "amount": "{{ (amount * 100)|int }}",
+    "currency": "INR",
+    "name": "SmartCart",
+    "description": "Order Payment",
+    "order_id": "{{ order_id }}",
+    "theme": { "color": "#2563eb" },
+    "prefill": {
+        "name": "{{ user.name if user else '' }}",
+        "email": "{{ user.email if user else '' }}",
+        "contact": "{{ user.phone if user else '' }}"
+    },
+    "handler": function(response) {
+        // Validate address fields
+        const name = document.getElementById('delivery_name').value.trim();
+        const phone = document.getElementById('delivery_phone').value.trim();
+        const address = document.getElementById('delivery_address').value.trim();
+        const city = document.getElementById('delivery_city').value.trim();
+        const state = document.getElementById('delivery_state').value.trim();
+        const pincode = document.getElementById('delivery_pincode').value.trim();
+
+        if (!name || !phone || !address || !city || !state || !pincode) {
+            alert('Please fill in all delivery address fields before completing payment.');
+            return;
+        }
+
+        // Populate hidden form
+        document.getElementById('razorpay_payment_id').value = response.razorpay_payment_id;
+        document.getElementById('razorpay_order_id').value = response.razorpay_order_id;
+        document.getElementById('razorpay_signature').value = response.razorpay_signature;
+        document.getElementById('form_delivery_name').value = name;
+        document.getElementById('form_delivery_phone').value = phone;
+        document.getElementById('form_delivery_address').value = address;
+        document.getElementById('form_delivery_city').value = city;
+        document.getElementById('form_delivery_state').value = state;
+        document.getElementById('form_delivery_pincode').value = pincode;
+
+        document.getElementById('payment-form').submit();
+    }
+};
+
+var rzp = new Razorpay(options);
+
+document.getElementById('rzp-button').onclick = function(e) {
+    e.preventDefault();
+    // Validate address before opening Razorpay
+    const fields = ['delivery_name','delivery_phone','delivery_address','delivery_city','delivery_state','delivery_pincode'];
+    let valid = true;
+    fields.forEach(f => {
+        const el = document.getElementById(f);
+        if (!el.value.trim()) {
+            el.style.borderColor = '#dc2626';
+            valid = false;
+        } else {
+            el.style.borderColor = '';
+        }
+    });
+
+    if (!valid) {
+        alert('Please fill in all delivery address fields first.');
+        return;
+    }
+
+    rzp.open();
+};
+</script>
+{% endblock %}

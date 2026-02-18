@@ -1,0 +1,74 @@
+{% extends "user/base_user.html" %}
+{% block title %}{{ product.name }} | SmartCart{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="breadcrumb">
+        <a href="/user-dashboard">Home</a>
+        <span class="sep">›</span>
+        <a href="/user/products">Shop</a>
+        <span class="sep">›</span>
+        <a href="/user/products?category={{ product.category }}">{{ product.category }}</a>
+        <span class="sep">›</span>
+        <span class="current">{{ product.name }}</span>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <div class="product-detail-wrapper">
+                <!-- Image -->
+                <div class="product-detail-img-wrapper">
+                    <img src="/static/uploads/product_images/{{ product.image }}" class="product-detail-img" alt="{{ product.name }}">
+                </div>
+
+                <!-- Info -->
+                <div class="product-detail-info">
+                    <div class="product-detail-category">{{ product.category }}</div>
+                    <h1 class="product-detail-name">{{ product.name }}</h1>
+                    <div class="product-detail-price">₹{{ product.price }}</div>
+
+                    <div class="product-detail-desc">
+                        <strong style="display:block;margin-bottom:0.4rem;font-size:0.85rem;text-transform:uppercase;letter-spacing:0.5px;color:var(--gray-500);">About this product</strong>
+                        {{ product.description }}
+                    </div>
+
+                    <!-- Trust badges -->
+                    <div style="display:flex;gap:1.5rem;flex-wrap:wrap;padding:1rem 0;border-top:1px solid var(--gray-100);border-bottom:1px solid var(--gray-100);">
+                        <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;color:var(--gray-500);">🚚 Fast Delivery</div>
+                        <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;color:var(--gray-500);">🔒 Secure Payment</div>
+                        <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;color:var(--gray-500);">✅ Genuine Product</div>
+                    </div>
+
+                    <div class="product-detail-actions">
+                        <a href="/user/add-to-cart/{{ product.product_id }}" class="btn btn-primary btn-lg">🛒 Add to Cart</a>
+                        <a href="/user/products" class="btn btn-outline btn-lg">← Continue Shopping</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Related Products -->
+    {% if related %}
+    <div style="margin-top:2.5rem;">
+        <h2 style="font-size:1.1rem;font-weight:700;margin-bottom:1.25rem;">Related Products</h2>
+        <div class="products-grid">
+            {% for item in related %}
+            <div class="product-card">
+                <img src="/static/uploads/product_images/{{ item.image }}" class="product-card-img" alt="{{ item.name }}" loading="lazy">
+                <div class="product-card-body">
+                    <div class="product-card-category">{{ item.category }}</div>
+                    <div class="product-card-name">{{ item.name }}</div>
+                    <div class="product-card-price">₹{{ item.price }}</div>
+                </div>
+                <div class="product-card-footer">
+                    <a href="/user/product/{{ item.product_id }}" class="btn btn-outline btn-sm" style="flex:1;justify-content:center;">View</a>
+                    <a href="/user/add-to-cart/{{ item.product_id }}" class="btn btn-primary btn-sm" style="flex:1;justify-content:center;">🛒 Add</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

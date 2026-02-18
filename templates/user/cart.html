@@ -1,0 +1,103 @@
+{% extends "user/base_user.html" %}
+{% block title %}Your Cart | SmartCart{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="breadcrumb">
+        <a href="/user-dashboard">Home</a>
+        <span class="sep">›</span>
+        <span class="current">Shopping Cart</span>
+    </div>
+
+    <h1 style="font-size:1.5rem;font-weight:800;margin-bottom:1.5rem;">🛒 Your Shopping Cart</h1>
+
+    {% if not cart %}
+    <div class="empty-state" style="background:var(--white);border-radius:var(--radius-xl);padding:4rem;">
+        <div class="icon">🛒</div>
+        <h3>Your cart is empty</h3>
+        <p>Looks like you haven't added anything yet. Start shopping!</p>
+        <a href="/user/products" class="btn btn-primary btn-lg">🛍️ Start Shopping</a>
+    </div>
+    {% else %}
+
+    <div class="cart-wrapper">
+        <!-- Cart Items -->
+        <div class="card">
+            <div class="card-body" style="padding:0;">
+                <table class="cart-table">
+                    <thead>
+                        <tr>
+                            <th style="padding:1rem 1.25rem;">Product</th>
+                            <th>Price</th>
+                            <th>Quantity</th>
+                            <th>Total</th>
+                            <th>Remove</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for pid, item in cart.items() %}
+                        <tr>
+                            <td style="padding:1rem 1.25rem;">
+                                <div style="display:flex;align-items:center;gap:1rem;">
+                                    <img src="/static/uploads/product_images/{{ item.image }}" class="cart-product-img" alt="{{ item.name }}">
+                                    <div>
+                                        <div style="font-weight:600;color:var(--gray-900);">{{ item.name }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td style="font-weight:600;">₹{{ item.price }}</td>
+                            <td>
+                                <div class="cart-qty-control">
+                                    <a href="/user/cart/decrease/{{ pid }}">−</a>
+                                    <span>{{ item.quantity }}</span>
+                                    <a href="/user/cart/increase/{{ pid }}">+</a>
+                                </div>
+                            </td>
+                            <td style="font-weight:700;color:var(--secondary);">₹{{ "%.2f"|format(item.price * item.quantity) }}</td>
+                            <td>
+                                <a href="/user/cart/remove/{{ pid }}" class="btn btn-danger btn-icon btn-sm" data-confirm="Remove this item from cart?" data-tooltip="Remove">🗑️</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div style="padding:1rem 1.25rem;border-top:1px solid var(--gray-100);">
+                <a href="/user/products" class="btn btn-outline btn-sm">← Continue Shopping</a>
+            </div>
+        </div>
+
+        <!-- Order Summary -->
+        <div class="order-summary">
+            <h3>Order Summary</h3>
+            <div class="summary-row">
+                <span>Items ({{ cart_count }})</span>
+                <span>₹{{ "%.2f"|format(grand_total) }}</span>
+            </div>
+            <div class="summary-row">
+                <span>Shipping</span>
+                <span style="color:var(--success);font-weight:600;">FREE</span>
+            </div>
+            <div class="summary-row total">
+                <span>Total</span>
+                <span class="amount">₹{{ "%.2f"|format(grand_total) }}</span>
+            </div>
+
+            <div style="margin-top:1.25rem;">
+                <a href="/user/pay" class="btn btn-secondary btn-full btn-lg">
+                    🔒 Proceed to Checkout
+                </a>
+            </div>
+
+            <div style="margin-top:1rem;text-align:center;">
+                <div style="display:flex;justify-content:center;gap:1rem;font-size:0.78rem;color:var(--gray-500);">
+                    <span>🔒 Secure</span>
+                    <span>📦 Fast Delivery</span>
+                    <span>✅ Genuine</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
