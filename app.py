@@ -1,6 +1,6 @@
 from flask import Flask, render_template, request, redirect, session, flash
 from flask_mail import Mail, Message
-import mysql.connector
+import sqlite3
 import bcrypt
 import random
 import config
@@ -10,9 +10,32 @@ import razorpay
 import traceback
 from flask import make_response, render_template
 from utils.pdf_generator import generate_pdf
+from datetime import datetime
 
 app = Flask(__name__)
+@app.template_filter('strftime')
+def strftime_filter(value, fmt='%d %b %Y'):
+    if not value:
+        return 'N/A'
+    if isinstance(value, str):
+        try:
+            value = datetime.strptime(value[:19], '%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            return value
+    return value.strftime(fmt)
 app.secret_key = config.SECRET_KEY
+
+
+@app.template_filter('strftime')
+def strftime_filter(value, fmt='%d %b %Y'):
+    if not value:
+        return 'Today'
+    if isinstance(value, str):
+        try:
+            value = datetime.strptime(value[:19], '%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            return value
+    return value.strftime(fmt)
 
 razorpay_client = razorpay.Client(
     auth=(config.RAZORPAY_KEY_ID, config.RAZORPAY_KEY_SECRET)
@@ -37,14 +60,76 @@ app.config['ADMIN_UPLOAD_FOLDER'] = ADMIN_UPLOAD_FOLDER
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(ADMIN_UPLOAD_FOLDER, exist_ok=True)
 
+# ---------------- SQLITE DB PATH ----------------
+DATABASE = 'smartcart.db'
+
+
 # ---------------- DB CONNECTION ----------------
 def get_db_connection():
-    return mysql.connector.connect(
-        host=config.DB_HOST,
-        user=config.DB_USER,
-        password=config.DB_PASSWORD,
-        database=config.DB_NAME
-    )
+    conn = sqlite3.connect(DATABASE)
+    conn.row_factory = sqlite3.Row  # Enables dict-like access (row['column'])
+    return conn
+
+
+# ---------------- DB INITIALIZATION ----------------
+def init_db():
+    """Creates all tables if they don't exist."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.executescript("""
+        CREATE TABLE IF NOT EXISTS admin (
+            admin_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            profile_image TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS users (
+            user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            phone TEXT,
+            address TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS products (
+            product_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            description TEXT,
+            category TEXT,
+            price REAL NOT NULL,
+            image TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS orders (
+            order_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            razorpay_order_id TEXT,
+            razorpay_payment_id TEXT,
+            amount REAL NOT NULL,
+            payment_status TEXT DEFAULT 'pending',
+            delivery_address TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(user_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS order_items (
+            item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            product_id INTEGER,
+            product_name TEXT NOT NULL,
+            quantity INTEGER NOT NULL,
+            price REAL NOT NULL,
+            FOREIGN KEY (order_id) REFERENCES orders(order_id)
+        );
+    """)
+
+    conn.commit()
+    conn.close()
+
 
 # ================================================================
 # ROUTE 0: HOME
@@ -65,10 +150,9 @@ def admin_signup():
     email = request.form['email']
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT admin_id FROM admin WHERE email=%s", (email,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT admin_id FROM admin WHERE email=?", (email,))
     existing_admin = cursor.fetchone()
-    cursor.close()
     conn.close()
 
     if existing_admin:
@@ -119,11 +203,10 @@ def verify_otp_post():
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
-        "INSERT INTO admin (name, email, password) VALUES (%s, %s, %s)",
+        "INSERT INTO admin (name, email, password) VALUES (?, ?, ?)",
         (session['signup_name'], session['signup_email'], hashed_password)
     )
     conn.commit()
-    cursor.close()
     conn.close()
 
     session.pop('otp', None)
@@ -146,10 +229,9 @@ def admin_login():
     password = request.form['password']
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM admin WHERE email=%s", (email,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM admin WHERE email=?", (email,))
     admin = cursor.fetchone()
-    cursor.close()
     conn.close()
 
     if admin is None:
@@ -182,10 +264,9 @@ def admin_forgot_password():
     email = request.form['email']
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM admin WHERE email=%s", (email,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM admin WHERE email=?", (email,))
     admin = cursor.fetchone()
-    cursor.close()
     conn.close()
 
     if not admin:
@@ -237,9 +318,8 @@ def admin_reset_password():
 
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("UPDATE admin SET password=%s WHERE email=%s", (hashed_password, email))
+    cursor.execute("UPDATE admin SET password=? WHERE email=?", (hashed_password, email))
     conn.commit()
-    cursor.close()
     conn.close()
 
     session.pop('reset_otp', None)
@@ -259,18 +339,27 @@ def admin_dashboard():
         return redirect('/admin-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
+
     cursor.execute("SELECT COUNT(*) as total_products FROM products")
     total_products = cursor.fetchone()['total_products']
+
     cursor.execute("SELECT COUNT(*) as total_orders FROM orders")
     total_orders = cursor.fetchone()['total_orders']
+
     cursor.execute("SELECT COALESCE(SUM(amount), 0) as total_revenue FROM orders WHERE payment_status='paid'")
     total_revenue = cursor.fetchone()['total_revenue']
+
     cursor.execute("SELECT COUNT(*) as total_users FROM users")
     total_users = cursor.fetchone()['total_users']
-    cursor.execute("SELECT o.order_id, o.amount, o.payment_status, o.created_at, u.name as user_name FROM orders o JOIN users u ON o.user_id = u.user_id ORDER BY o.created_at DESC LIMIT 5")
+
+    cursor.execute("""
+        SELECT o.order_id, o.amount, o.payment_status, o.created_at, u.name as user_name 
+        FROM orders o 
+        JOIN users u ON o.user_id = u.user_id 
+        ORDER BY o.created_at DESC LIMIT 5
+    """)
     recent_orders = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     return render_template("admin/dashboard.html",
@@ -321,11 +410,10 @@ def add_item():
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
-        "INSERT INTO products (name, description, category, price, image) VALUES (%s, %s, %s, %s, %s)",
+        "INSERT INTO products (name, description, category, price, image) VALUES (?, ?, ?, ?, ?)",
         (name, description, category, price, filename)
     )
     conn.commit()
-    cursor.close()
     conn.close()
 
     flash("Product added successfully!", "success")
@@ -344,7 +432,7 @@ def item_list():
     category_filter = request.args.get('category', '')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
     cursor.execute("SELECT DISTINCT category FROM products")
     categories = cursor.fetchall()
 
@@ -352,17 +440,16 @@ def item_list():
     params = []
 
     if search:
-        query += " AND name LIKE %s"
+        query += " AND name LIKE ?"
         params.append("%" + search + "%")
 
     if category_filter:
-        query += " AND category = %s"
+        query += " AND category = ?"
         params.append(category_filter)
 
     query += " ORDER BY product_id DESC"
     cursor.execute(query, params)
     products = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     return render_template("admin/item_list.html", products=products, categories=categories)
@@ -377,10 +464,9 @@ def view_item(item_id):
         return redirect('/admin-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM products WHERE product_id = %s", (item_id,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM products WHERE product_id = ?", (item_id,))
     product = cursor.fetchone()
-    cursor.close()
     conn.close()
 
     if not product:
@@ -399,16 +485,16 @@ def update_item(item_id):
         return redirect('/admin-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM products WHERE product_id = %s", (item_id,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM products WHERE product_id = ?", (item_id,))
     product = cursor.fetchone()
 
     if not product:
         flash("Product not found!", "danger")
+        conn.close()
         return redirect('/admin/item-list')
 
     if request.method == 'GET':
-        cursor.close()
         conn.close()
         return render_template("admin/update_item.html", product=product)
 
@@ -433,11 +519,10 @@ def update_item(item_id):
         final_image_name = old_image_name
 
     cursor.execute("""
-        UPDATE products SET name=%s, description=%s, category=%s, price=%s, image=%s
-        WHERE product_id=%s
+        UPDATE products SET name=?, description=?, category=?, price=?, image=?
+        WHERE product_id=?
     """, (name, description, category, price, final_image_name, item_id))
     conn.commit()
-    cursor.close()
     conn.close()
 
     flash("Product updated successfully!", "success")
@@ -453,21 +538,21 @@ def delete_item(item_id):
         return redirect('/admin-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT image FROM products WHERE product_id=%s", (item_id,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT image FROM products WHERE product_id=?", (item_id,))
     product = cursor.fetchone()
 
     if not product:
         flash("Product not found!", "danger")
+        conn.close()
         return redirect('/admin/item-list')
 
     image_path = os.path.join(app.config['UPLOAD_FOLDER'], product['image'])
     if os.path.exists(image_path):
         os.remove(image_path)
 
-    cursor.execute("DELETE FROM products WHERE product_id=%s", (item_id,))
+    cursor.execute("DELETE FROM products WHERE product_id=?", (item_id,))
     conn.commit()
-    cursor.close()
     conn.close()
 
     flash("Product deleted successfully!", "success")
@@ -484,12 +569,11 @@ def admin_profile():
 
     admin_id = session['admin_id']
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
 
     if request.method == 'GET':
-        cursor.execute("SELECT * FROM admin WHERE admin_id = %s", (admin_id,))
+        cursor.execute("SELECT * FROM admin WHERE admin_id = ?", (admin_id,))
         admin = cursor.fetchone()
-        cursor.close()
         conn.close()
         return render_template("admin/admin_profile.html", admin=admin)
 
@@ -498,9 +582,9 @@ def admin_profile():
     new_password = request.form['password']
     new_image = request.files['profile_image']
 
-    cursor.execute("SELECT * FROM admin WHERE admin_id = %s", (admin_id,))
+    cursor.execute("SELECT * FROM admin WHERE admin_id = ?", (admin_id,))
     admin = cursor.fetchone()
-    old_image_name = admin.get('profile_image')
+    old_image_name = admin['profile_image']
 
     if new_password:
         hashed_password = bcrypt.hashpw(new_password.encode('utf-8'), bcrypt.gensalt())
@@ -522,10 +606,9 @@ def admin_profile():
         final_image_name = old_image_name
 
     cursor.execute("""
-        UPDATE admin SET name=%s, email=%s, password=%s, profile_image=%s WHERE admin_id=%s
+        UPDATE admin SET name=?, email=?, password=?, profile_image=? WHERE admin_id=?
     """, (name, email, hashed_password, final_image_name, admin_id))
     conn.commit()
-    cursor.close()
     conn.close()
 
     session['admin_name'] = name
@@ -549,23 +632,21 @@ def user_register():
     address = request.form.get('address', '')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM users WHERE email=%s", (email,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM users WHERE email=?", (email,))
     existing_user = cursor.fetchone()
 
     if existing_user:
         flash("Email already registered! Please login.", "danger")
-        cursor.close()
         conn.close()
         return redirect('/user-register')
 
     hashed_password = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt())
     cursor.execute(
-        "INSERT INTO users (name, email, password, phone, address) VALUES (%s, %s, %s, %s, %s)",
+        "INSERT INTO users (name, email, password, phone, address) VALUES (?, ?, ?, ?, ?)",
         (name, email, hashed_password, phone, address)
     )
     conn.commit()
-    cursor.close()
     conn.close()
 
     flash("Registration successful! Please login.", "success")
@@ -583,10 +664,9 @@ def user_login():
     password = request.form['password']
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM users WHERE email=%s", (email,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM users WHERE email=?", (email,))
     user = cursor.fetchone()
-    cursor.close()
     conn.close()
 
     if not user:
@@ -619,10 +699,9 @@ def user_forgot_password():
     email = request.form['email']
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM users WHERE email=%s", (email,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM users WHERE email=?", (email,))
     user = cursor.fetchone()
-    cursor.close()
     conn.close()
 
     if not user:
@@ -673,9 +752,8 @@ def user_reset_password():
 
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("UPDATE users SET password=%s WHERE email=%s", (hashed_password, email))
+    cursor.execute("UPDATE users SET password=? WHERE email=?", (hashed_password, email))
     conn.commit()
-    cursor.close()
     conn.close()
 
     session.pop('user_reset_otp', None)
@@ -694,12 +772,11 @@ def user_dashboard():
         return redirect('/user-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
     cursor.execute("SELECT * FROM products ORDER BY product_id DESC LIMIT 8")
     featured_products = cursor.fetchall()
     cursor.execute("SELECT DISTINCT category FROM products")
     categories = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     cart = session.get('cart', {})
@@ -736,7 +813,7 @@ def user_products():
     category_filter = request.args.get('category', '')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
     cursor.execute("SELECT DISTINCT category FROM products")
     categories = cursor.fetchall()
 
@@ -744,17 +821,16 @@ def user_products():
     params = []
 
     if search:
-        query += " AND name LIKE %s"
+        query += " AND name LIKE ?"
         params.append("%" + search + "%")
 
     if category_filter:
-        query += " AND category = %s"
+        query += " AND category = ?"
         params.append(category_filter)
 
     query += " ORDER BY product_id DESC"
     cursor.execute(query, params)
     products = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     cart = session.get('cart', {})
@@ -775,13 +851,12 @@ def user_product_details(product_id):
         return redirect('/user-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM products WHERE product_id = %s", (product_id,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM products WHERE product_id = ?", (product_id,))
     product = cursor.fetchone()
-    cursor.execute("SELECT * FROM products WHERE category=%s AND product_id != %s LIMIT 4",
+    cursor.execute("SELECT * FROM products WHERE category=? AND product_id != ? LIMIT 4",
                    (product['category'] if product else '', product_id))
     related = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     if not product:
@@ -808,10 +883,9 @@ def add_to_cart(product_id):
     cart = session['cart']
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM products WHERE product_id=%s", (product_id,))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM products WHERE product_id=?", (product_id,))
     product = cursor.fetchone()
-    cursor.close()
     conn.close()
 
     if not product:
@@ -900,12 +974,10 @@ def user_pay():
         flash("Your cart is empty!", "danger")
         return redirect('/user/products')
 
-    # Get user details for prefilling address
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM users WHERE user_id=%s", (session['user_id'],))
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM users WHERE user_id=?", (session['user_id'],))
     user = cursor.fetchone()
-    cursor.close()
     conn.close()
 
     total_amount = sum(item['price'] * item['quantity'] for item in cart.values())
@@ -985,7 +1057,7 @@ def verify_payment():
     try:
         cursor.execute("""
             INSERT INTO orders (user_id, razorpay_order_id, razorpay_payment_id, amount, payment_status, delivery_address)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            VALUES (?, ?, ?, ?, ?, ?)
         """, (user_id, razorpay_order_id, razorpay_payment_id, total_amount, 'paid', full_address))
 
         order_db_id = cursor.lastrowid
@@ -994,7 +1066,7 @@ def verify_payment():
             product_id = int(pid_str)
             cursor.execute("""
                 INSERT INTO order_items (order_id, product_id, product_name, quantity, price)
-                VALUES (%s, %s, %s, %s, %s)
+                VALUES (?, ?, ?, ?, ?)
             """, (order_db_id, product_id, item['name'], item['quantity'], item['price']))
 
         conn.commit()
@@ -1017,6 +1089,8 @@ def verify_payment():
 # ================================================================
 # ROUTE 29: ORDER SUCCESS
 # ================================================================
+
+
 @app.route('/user/order-success/<int:order_db_id>')
 def order_success(order_db_id):
     if 'user_id' not in session:
@@ -1024,17 +1098,29 @@ def order_success(order_db_id):
         return redirect('/user-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT o.*, u.name as customer_name, u.email as customer_email, u.phone as customer_phone FROM orders o JOIN users u ON o.user_id = u.user_id WHERE o.order_id=%s AND o.user_id=%s", (order_db_id, session['user_id']))
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT o.*, u.name as customer_name, u.email as customer_email, u.phone as customer_phone 
+        FROM orders o 
+        JOIN users u ON o.user_id = u.user_id 
+        WHERE o.order_id=? AND o.user_id=?
+    """, (order_db_id, session['user_id']))
     order = cursor.fetchone()
-    cursor.execute("SELECT * FROM order_items WHERE order_id=%s", (order_db_id,))
+    cursor.execute("SELECT * FROM order_items WHERE order_id=?", (order_db_id,))
     items = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     if not order:
         flash("Order not found.", "danger")
         return redirect('/user/products')
+
+    # Convert sqlite3.Row to dict and parse created_at string to datetime
+    order = dict(order)
+    if order.get('created_at') and isinstance(order['created_at'], str):
+        try:
+            order['created_at'] = datetime.strptime(order['created_at'][:19], '%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            order['created_at'] = None
 
     cart_count = 0
     return render_template("user/order_success.html", order=order, items=items, cart_count=cart_count)
@@ -1049,11 +1135,21 @@ def my_orders():
         return redirect('/user-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM orders WHERE user_id=%s ORDER BY created_at DESC", (session['user_id'],))
-    orders = cursor.fetchall()
-    cursor.close()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM orders WHERE user_id=? ORDER BY created_at DESC", (session['user_id'],))
+    raw_orders = cursor.fetchall()
     conn.close()
+
+    # Convert sqlite3.Row to dict and parse created_at
+    orders = []
+    for row in raw_orders:
+        order = dict(row)
+        if order.get('created_at') and isinstance(order['created_at'], str):
+            try:
+                order['created_at'] = datetime.strptime(order['created_at'][:19], '%Y-%m-%d %H:%M:%S')
+            except ValueError:
+                order['created_at'] = None
+        orders.append(order)
 
     cart = session.get('cart', {})
     cart_count = sum(item['quantity'] for item in cart.values())
@@ -1070,23 +1166,30 @@ def download_invoice(order_id):
         return redirect('/user-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
     cursor.execute("""
         SELECT o.*, u.name as customer_name, u.email as customer_email, 
                u.phone as customer_phone, u.address as customer_address
         FROM orders o 
         JOIN users u ON o.user_id = u.user_id 
-        WHERE o.order_id=%s AND o.user_id=%s
+        WHERE o.order_id=? AND o.user_id=?
     """, (order_id, session['user_id']))
     order = cursor.fetchone()
-    cursor.execute("SELECT * FROM order_items WHERE order_id=%s", (order_id,))
+    cursor.execute("SELECT * FROM order_items WHERE order_id=?", (order_id,))
     items = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     if not order:
         flash("Order not found.", "danger")
         return redirect('/user/my-orders')
+
+    # Convert sqlite3.Row to dict and parse created_at
+    order = dict(order)
+    if order.get('created_at') and isinstance(order['created_at'], str):
+        try:
+            order['created_at'] = datetime.strptime(order['created_at'][:19], '%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            order['created_at'] = None
 
     html = render_template("user/invoice.html", order=order, items=items)
     pdf = generate_pdf(html)
@@ -1110,7 +1213,7 @@ def admin_orders():
         return redirect('/admin-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
     cursor.execute("""
         SELECT o.*, u.name as user_name, u.email as user_email 
         FROM orders o 
@@ -1118,7 +1221,6 @@ def admin_orders():
         ORDER BY o.created_at DESC
     """)
     orders = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     return render_template("admin/admin_orders.html", orders=orders)
@@ -1133,17 +1235,16 @@ def admin_view_order(order_id):
         return redirect('/admin-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
     cursor.execute("""
         SELECT o.*, u.name as user_name, u.email as user_email, u.phone as user_phone
         FROM orders o 
         JOIN users u ON o.user_id = u.user_id 
-        WHERE o.order_id=%s
+        WHERE o.order_id=?
     """, (order_id,))
     order = cursor.fetchone()
-    cursor.execute("SELECT * FROM order_items WHERE order_id=%s", (order_id,))
+    cursor.execute("SELECT * FROM order_items WHERE order_id=?", (order_id,))
     items = cursor.fetchall()
-    cursor.close()
     conn.close()
 
     if not order:
@@ -1162,12 +1263,11 @@ def user_profile():
         return redirect('/user-login')
 
     conn = get_db_connection()
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
 
     if request.method == 'GET':
-        cursor.execute("SELECT * FROM users WHERE user_id=%s", (session['user_id'],))
+        cursor.execute("SELECT * FROM users WHERE user_id=?", (session['user_id'],))
         user = cursor.fetchone()
-        cursor.close()
         conn.close()
         cart = session.get('cart', {})
         cart_count = sum(item['quantity'] for item in cart.values())
@@ -1177,10 +1277,9 @@ def user_profile():
     phone = request.form.get('phone', '')
     address = request.form.get('address', '')
 
-    cursor.execute("UPDATE users SET name=%s, phone=%s, address=%s WHERE user_id=%s",
+    cursor.execute("UPDATE users SET name=?, phone=?, address=? WHERE user_id=?",
                    (name, phone, address, session['user_id']))
     conn.commit()
-    cursor.close()
     conn.close()
 
     session['user_name'] = name
@@ -1190,4 +1289,5 @@ def user_profile():
 
 # ------------------------- RUN APP ------------------------
 if __name__ == '__main__':
+    init_db()  # Auto-create tables on first run
     app.run(debug=True)
