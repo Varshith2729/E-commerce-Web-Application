@@ -13,29 +13,22 @@ from utils.pdf_generator import generate_pdf
 from datetime import datetime
 
 app = Flask(__name__)
-@app.template_filter('strftime')
-def strftime_filter(value, fmt='%d %b %Y'):
+
+# ----------------------------------------------------------------
+# SINGLE DATE FILTER (replaces the two broken duplicate ones)
+# ----------------------------------------------------------------
+@app.template_filter('fdate')
+def fdate_filter(value, fmt='%d %b %Y'):
     if not value:
-        return 'N/A'
+        return '-'
     if isinstance(value, str):
         try:
             value = datetime.strptime(value[:19], '%Y-%m-%d %H:%M:%S')
         except ValueError:
             return value
     return value.strftime(fmt)
+
 app.secret_key = config.SECRET_KEY
-
-
-@app.template_filter('strftime')
-def strftime_filter(value, fmt='%d %b %Y'):
-    if not value:
-        return 'Today'
-    if isinstance(value, str):
-        try:
-            value = datetime.strptime(value[:19], '%Y-%m-%d %H:%M:%S')
-        except ValueError:
-            return value
-    return value.strftime(fmt)
 
 razorpay_client = razorpay.Client(
     auth=(config.RAZORPAY_KEY_ID, config.RAZORPAY_KEY_SECRET)
@@ -1089,8 +1082,6 @@ def verify_payment():
 # ================================================================
 # ROUTE 29: ORDER SUCCESS
 # ================================================================
-
-
 @app.route('/user/order-success/<int:order_db_id>')
 def order_success(order_db_id):
     if 'user_id' not in session:
@@ -1114,7 +1105,6 @@ def order_success(order_db_id):
         flash("Order not found.", "danger")
         return redirect('/user/products')
 
-    # Convert sqlite3.Row to dict and parse created_at string to datetime
     order = dict(order)
     if order.get('created_at') and isinstance(order['created_at'], str):
         try:
@@ -1140,7 +1130,6 @@ def my_orders():
     raw_orders = cursor.fetchall()
     conn.close()
 
-    # Convert sqlite3.Row to dict and parse created_at
     orders = []
     for row in raw_orders:
         order = dict(row)
@@ -1183,7 +1172,6 @@ def download_invoice(order_id):
         flash("Order not found.", "danger")
         return redirect('/user/my-orders')
 
-    # Convert sqlite3.Row to dict and parse created_at
     order = dict(order)
     if order.get('created_at') and isinstance(order['created_at'], str):
         try:
@@ -1204,7 +1192,7 @@ def download_invoice(order_id):
     return response
 
 # ================================================================
-# ROUTE 32: ADMIN ORDER MANAGEMENT
+# ROUTE 32: ADMIN ORDER MANAGEMENT  ← FIXED
 # ================================================================
 @app.route('/admin/orders')
 def admin_orders():
@@ -1220,14 +1208,25 @@ def admin_orders():
         JOIN users u ON o.user_id = u.user_id 
         ORDER BY o.created_at DESC
     """)
-    orders = cursor.fetchall()
+    raw_orders = cursor.fetchall()
     conn.close()
+
+    orders = []
+    for row in raw_orders:
+        order = dict(row)
+        if order.get('created_at') and isinstance(order['created_at'], str):
+            try:
+                order['created_at'] = datetime.strptime(order['created_at'][:19], '%Y-%m-%d %H:%M:%S')
+            except ValueError:
+                order['created_at'] = None
+        orders.append(order)
 
     return render_template("admin/admin_orders.html", orders=orders)
 
 # ================================================================
 # ROUTE 33: ADMIN VIEW ORDER DETAILS
 # ================================================================
+# AFTER
 @app.route('/admin/order/<int:order_id>')
 def admin_view_order(order_id):
     if 'admin_id' not in session:
@@ -1250,6 +1249,13 @@ def admin_view_order(order_id):
     if not order:
         flash("Order not found!", "danger")
         return redirect('/admin/orders')
+
+    order = dict(order)
+    if order.get('created_at') and isinstance(order['created_at'], str):
+        try:
+            order['created_at'] = datetime.strptime(order['created_at'][:19], '%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            order['created_at'] = None
 
     return render_template("admin/admin_order_detail.html", order=order, items=items)
 

@@ -34,7 +34,7 @@
                             {{ order.payment_status.title() }}
                         </span>
                     </td>
-                    <td style="font-size:0.82rem;color:var(--gray-500);">{{ order.created_at.strftime('%d %b %Y') if order.created_at else '-' }}</td>
+                    <td style="font-size:0.82rem;color:var(--gray-500);">{{ order.created_at | fdate }}</td>
                     <td>
                         <a href="/admin/order/{{ order.order_id }}" class="btn btn-primary btn-sm">View Details</a>
                     </td>
