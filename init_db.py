@@ -4,25 +4,29 @@ DATABASE = 'smartcart.db'
 
 
 def init_db():
-    """Creates all SmartCart tables in SQLite if they don't already exist."""
     conn = sqlite3.connect(DATABASE)
     cursor = conn.cursor()
 
     cursor.executescript("""
-        -- --------------------------------------------------------
-        -- TABLE: admin
-        -- --------------------------------------------------------
         CREATE TABLE IF NOT EXISTS admin (
             admin_id      INTEGER PRIMARY KEY AUTOINCREMENT,
             name          TEXT    NOT NULL,
             email         TEXT    UNIQUE NOT NULL,
             password      TEXT    NOT NULL,
-            profile_image TEXT    DEFAULT NULL
+            profile_image TEXT    DEFAULT NULL,
+            is_approved   INTEGER DEFAULT 0,
+            is_super_admin INTEGER DEFAULT 0
         );
 
-        -- --------------------------------------------------------
-        -- TABLE: users
-        -- --------------------------------------------------------
+        CREATE TABLE IF NOT EXISTS admin_requests (
+            request_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            name         TEXT NOT NULL,
+            email        TEXT UNIQUE NOT NULL,
+            password     TEXT NOT NULL,
+            status       TEXT DEFAULT 'pending',
+            created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
         CREATE TABLE IF NOT EXISTS users (
             user_id  INTEGER PRIMARY KEY AUTOINCREMENT,
             name     TEXT NOT NULL,
@@ -32,21 +36,18 @@ def init_db():
             address  TEXT DEFAULT NULL
         );
 
-        -- --------------------------------------------------------
-        -- TABLE: products
-        -- --------------------------------------------------------
         CREATE TABLE IF NOT EXISTS products (
             product_id  INTEGER PRIMARY KEY AUTOINCREMENT,
             name        TEXT    NOT NULL,
             description TEXT    DEFAULT NULL,
             category    TEXT    DEFAULT NULL,
             price       REAL    NOT NULL,
-            image       TEXT    DEFAULT NULL
+            image       TEXT    DEFAULT NULL,
+            quantity    INTEGER DEFAULT 0,
+            added_by_admin INTEGER DEFAULT NULL,
+            FOREIGN KEY (added_by_admin) REFERENCES admin(admin_id)
         );
 
-        -- --------------------------------------------------------
-        -- TABLE: orders
-        -- --------------------------------------------------------
         CREATE TABLE IF NOT EXISTS orders (
             order_id             INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id              INTEGER NOT NULL,
@@ -59,9 +60,6 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users(user_id)
         );
 
-        -- --------------------------------------------------------
-        -- TABLE: order_items
-        -- --------------------------------------------------------
         CREATE TABLE IF NOT EXISTS order_items (
             item_id      INTEGER PRIMARY KEY AUTOINCREMENT,
             order_id     INTEGER NOT NULL,
@@ -74,9 +72,27 @@ def init_db():
         );
     """)
 
+    # Ensure columns exist for upgrades
+    try:
+        cursor.execute("ALTER TABLE admin ADD COLUMN is_approved INTEGER DEFAULT 0")
+    except:
+        pass
+    try:
+        cursor.execute("ALTER TABLE admin ADD COLUMN is_super_admin INTEGER DEFAULT 0")
+    except:
+        pass
+    try:
+        cursor.execute("ALTER TABLE products ADD COLUMN quantity INTEGER DEFAULT 0")
+    except:
+        pass
+    try:
+        cursor.execute("ALTER TABLE products ADD COLUMN added_by_admin INTEGER DEFAULT NULL")
+    except:
+        pass
+
     conn.commit()
     conn.close()
-    print("✅ Database initialized successfully! All tables created in 'smartcart.db'.")
+    print("✅ Database initialized successfully!")
 
 
 if __name__ == '__main__':
